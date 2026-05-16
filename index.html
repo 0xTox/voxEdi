@@ -1,48 +1,179 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Video Editor</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Visual Video Editor</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        body { font-family: sans-serif; padding: 20px; background-color: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #000); }
-        button { padding: 10px 20px; font-size: 16px; margin-top: 20px; background-color: var(--tg-theme-button-color, #3390ec); color: white; border: none; border-radius: 5px; cursor: pointer; }
+        :root {
+            --bg-color: var(--tg-theme-bg-color, #1e1e2e);
+            --text-color: var(--tg-theme-text-color, #cdd6f4);
+            --accent-color: var(--tg-theme-button-color, #89b4fa);
+            --secondary-bg: var(--tg-theme-secondary-bg-color, #313244);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 { margin-top: 0; font-size: 20px; }
+        .player-container {
+            width: 100%;
+            max-width: 600px;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+        }
+        video { width: 100%; display: block; }
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            max-width: 600px;
+        }
+        .control-box {
+            background: var(--secondary-bg);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .time-display {
+            font-size: 18px;
+            font-family: monospace;
+            font-weight: bold;
+            margin: 10px 0;
+            display: block;
+        }
+        button {
+            background-color: var(--accent-color);
+            color: #11111b;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.8; }
+        .export-btn {
+            background-color: #a6e3a1;
+            margin-top: 20px;
+            padding: 15px;
+            font-size: 16px;
+            max-width: 600px;
+        }
+        .status-msg {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #f38ba8;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
-    <h2>✂️ Video Editor</h2>
-    <p>Set your trim times below:</p>
-    
-    <label>Start Time:</label>
-    <input type="text" id="startTime" value="00:00:00"><br><br>
-    
-    <label>End Time:</label>
-    <input type="text" id="endTime" value="00:01:00"><br>
 
-    <button onclick="sendEditData()">✅ Export & Encode</button>
+    <h2>✂️ Visual Editor</h2>
+
+    <div class="player-container">
+        <video id="videoPlayer" controls playsinline preload="metadata">
+            Your browser does not support the video tag.
+        </video>
+    </div>
+
+    <div class="controls-grid">
+        <div class="control-box">
+            <label>Start Point</label>
+            <span class="time-display" id="startText">00:00:00.000</span>
+            <button onclick="setPoint('start')">📍 Set Start</button>
+        </div>
+        
+        <div class="control-box">
+            <label>End Point</label>
+            <span class="time-display" id="endText">00:00:00.000</span>
+            <button onclick="setPoint('end')">📍 Set End</button>
+        </div>
+    </div>
+
+    <p class="status-msg" id="statusMessage"></p>
+
+    <button class="export-btn" onclick="sendEditData()">✅ Export & Trim</button>
 
     <script>
-        // Initialize Telegram WebApp
         const tg = window.Telegram.WebApp;
         tg.ready();
-        tg.expand(); // Makes the app full-height
+        tg.expand();
 
+        const video = document.getElementById('videoPlayer');
+        const statusMsg = document.getElementById('statusMessage');
+        let startTime = 0;
+        let endTime = 0;
+
+        // 1. Grab the stream URL from the parameters the Bot sent us
+        const urlParams = new URLSearchParams(window.location.search);
+        const streamUrl = urlParams.get('video');
+
+        if (streamUrl) {
+            video.src = streamUrl;
+        } else {
+            statusMsg.innerText = "No video stream linked. Open this via the Bot!";
+        }
+
+        // 2. Format seconds to HH:MM:SS.mmm for FFmpeg
+        function formatTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 1000);
+            return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(3, '0')}`;
+        }
+
+        // 3. Set the trim points visually
+        function setPoint(type) {
+            if (!video.duration) return;
+            
+            const currentTime = video.currentTime;
+            const formatted = formatTime(currentTime);
+
+            if (type === 'start') {
+                startTime = currentTime;
+                document.getElementById('startText').innerText = formatted;
+            } else {
+                endTime = currentTime;
+                document.getElementById('endText').innerText = formatted;
+            }
+        }
+
+        // 4. Send the data back to Colab
         function sendEditData() {
-            // 1. Gather the data from your UI
-            const start = document.getElementById("startTime").value;
-            const end = document.getElementById("endTime").value;
+            if (endTime <= startTime && endTime !== 0) {
+                statusMsg.innerText = "Error: End time must be after Start time!";
+                return;
+            }
 
-            // 2. Package it into a JSON object
             const payload = {
                 action: "trim",
-                start_time: start,
-                end_time: end
+                start_time: formatTime(startTime),
+                end_time: endTime === 0 ? formatTime(video.duration || 0) : formatTime(endTime)
             };
 
-            // 3. Send the JSON string silently back to the Colab Bot
             tg.sendData(JSON.stringify(payload));
         }
+
+        // Auto-set end time when video metadata loads
+        video.addEventListener('loadedmetadata', () => {
+            endTime = video.duration;
+            document.getElementById('endText').innerText = formatTime(video.duration);
+        });
     </script>
 </body>
 </html>
